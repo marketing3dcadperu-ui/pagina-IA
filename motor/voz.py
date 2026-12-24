@@ -45,7 +45,12 @@ def generar(texto, voz, velocidad, carpeta):
 def transcribir(audio):
     """Tiempos por palabra con Whisper (corre en tu PC, gratis). Se descarga una vez (~500 MB)."""
     import numpy as np
-    from faster_whisper import WhisperModel
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:  # en Colab se instala solo cuando usas tu propia voz
+        import sys
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "faster-whisper"], check=True)
+        from faster_whisper import WhisperModel
     pcm = subprocess.run([ffmpeg_bin(), "-loglevel", "error", "-i", str(audio), "-f", "s16le", "-ac", "1", "-ar", "16000", "-"],
                          capture_output=True, check=True).stdout
     datos = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
