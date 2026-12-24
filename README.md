@@ -27,10 +27,11 @@ App que corre en tu PC. Le pides el video como a un editor, eliges tus clips y t
 ## Instalar (Windows, una sola vez)
 
 1. Descarga el repo: botón verde **Code → Download ZIP**. Descomprímelo, por ejemplo en `Documentos\pagina-IA`.
-2. Doble clic en **`instalar.bat`**. Instala Python, ffmpeg y las librerías.
+2. Doble clic en **`instalar.bat`**. En el Explorador aparece como **"instalar"** de tipo "Archivo por lotes", porque Windows oculta la extensión. Instala Python, ffmpeg y las librerías, y crea el acceso directo **"Pagina IA"** en tu escritorio.
+   - Si Windows muestra "Windows protegió su PC", pulsa **Más información → Ejecutar de todas formas**.
    - Si te pide cerrar y volver a abrir, hazlo.
    - Si se instaló ffmpeg, reinicia la PC una vez.
-3. Doble clic en **`iniciar.bat`**. Se abre la app en tu navegador, en `http://127.0.0.1:7860`.
+3. Abre **"Pagina IA"** desde tu escritorio (o `iniciar.bat`). La app se abre en su propia ventana, con el león como icono. Para apagarla, cierra la ventana negra minimizada.
 
 En Mac o Linux: `./instalar.sh` y luego `./iniciar.sh`. Antes necesitas tener `python3` y `ffmpeg`.
 

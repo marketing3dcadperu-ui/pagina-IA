@@ -8,7 +8,6 @@ if not exist .venv (
   exit /b
 )
 call .venv\Scripts\activate.bat
-echo Abriendo Pagina IA en tu navegador (http://127.0.0.1:7860)...
-echo No cierres esta ventana mientras uses la app.
+echo Abriendo Pagina IA... (cierra esta ventana para apagar la app)
 python app.py
 pause

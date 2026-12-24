@@ -166,6 +166,29 @@ with gr.Blocks(title=TITULO) as app:
     btn_video.click(generar_video, [plan_st, clips_st, marca_in, voz_in, voz_grabada_in, rapido_in], [video_out, log_out])
     btn_clave.click(guardar_clave, clave_in, clave_out)
 
+def abrir_ventana(url):
+    """Abre la app en su propia ventana (modo aplicación de Edge o Chrome); si no hay, en el navegador."""
+    import shutil as sh
+    import subprocess
+    import sys
+    import webbrowser
+    candidatos = []
+    if sys.platform == "win32":
+        for base in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", ""), os.environ.get("LOCALAPPDATA", "")):
+            candidatos += [Path(base) / "Microsoft/Edge/Application/msedge.exe", Path(base) / "Google/Chrome/Application/chrome.exe"]
+    else:
+        candidatos += [Path(p) for p in (sh.which("google-chrome") or "", sh.which("chromium") or "", sh.which("microsoft-edge") or "") if p]
+    for exe in candidatos:
+        if exe.is_file():
+            subprocess.Popen([str(exe), f"--app={url}", "--window-size=1280,900"])
+            return
+    webbrowser.open(url)
+
+
 if __name__ == "__main__":
     config.PROYECTOS.mkdir(exist_ok=True)
-    app.queue().launch(inbrowser=True, server_name="127.0.0.1", allowed_paths=[str(config.PROYECTOS)])
+    app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860,
+                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
+    if os.environ.get("PAGINA_IA_SIN_VENTANA") != "1":
+        abrir_ventana("http://127.0.0.1:7860")
+    app.block_thread()
