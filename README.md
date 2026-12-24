@@ -24,6 +24,17 @@ App que corre en tu PC. Le pides el video como a un editor, eliges tus clips y t
    - cierre animado de la marca.
 5. **Convierte los videos HDR del iPhone** para que no salgan amarillos.
 
+## Usar en el navegador (sin instalar)
+
+La versión web está en Hugging Face Spaces. Es privada: entras con tu cuenta de Hugging Face.
+
+En la pestaña **Clips** pegas el link de tu carpeta de Google Drive. La carpeta tiene que estar compartida como "Cualquier persona con el enlace" y tener como máximo 50 archivos; mejor, una carpeta por video.
+
+Archivos que usa la web:
+- `hf_README.md`, que se sube como README del Space;
+- `packages.txt`, que instala ffmpeg;
+- el secreto `GROQ_API_KEY`, que se pone en Settings del Space.
+
 ## Instalar (Windows, una sola vez)
 
 1. Descarga el repo: botón verde **Code → Download ZIP**. Descomprímelo, por ejemplo en `Documentos\pagina-IA`.

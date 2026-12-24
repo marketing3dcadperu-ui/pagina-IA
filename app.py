@@ -10,22 +10,28 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import gradio as gr
 
 from motor import clips as C
-from motor import config, guion, ia, render
+from motor import config, drive, guion, ia, render
 
 TITULO = "Página IA · editor de videos"
+EN_LA_WEB = bool(os.environ.get("SPACE_ID"))  # corriendo en Hugging Face Spaces
 
 
 # ---------- acciones ----------
 
-def analizar_clips(carpeta, subidos, progress=gr.Progress()):
-    if subidos:
+def analizar_clips(link_drive, carpeta, subidos, progress=gr.Progress()):
+    if link_drive and link_drive.strip():
+        try:
+            carpeta = str(drive.descargar(link_drive, progreso=lambda p, m: progress(p, desc=m)))
+        except Exception as e:
+            raise gr.Error(str(e))
+    elif subidos:
         destino = config.PROYECTOS / "clips-subidos" / f"{datetime.now():%Y%m%d-%H%M}"
         destino.mkdir(parents=True, exist_ok=True)
         for f in subidos:
             shutil.copy(f, destino / Path(f).name)
         carpeta = str(destino)
     if not carpeta:
-        raise gr.Error("Escribe la carpeta de tus clips o súbelos.")
+        raise gr.Error("Pega el link de tu carpeta de Drive, escribe la carpeta o sube los clips.")
     carpeta = carpeta.strip().strip('"')
     aviso = "" if ia.hay_clave() else " (sin clave de Groq: escribe tú la descripción de cada clip)"
     lista = C.analizar(carpeta, usar_ia=True, progreso=lambda p, m: progress(p, desc=m))
@@ -113,11 +119,14 @@ with gr.Blocks(title=TITULO) as app:
     clips_st = gr.State([])
     plan_st = gr.State(None)
 
-    gr.Markdown(f"# {TITULO}\nPide el video como se lo pedirías a un editor. Gratis: Groq (plan gratis) + voz edge-tts + ffmpeg en tu PC.")
+    gr.Markdown(f"# {TITULO}\nPide el video como se lo pedirías a un editor. Gratis: Groq (plan gratis) + voz edge-tts + ffmpeg.")
 
     with gr.Tab("1. Clips"):
+        drive_in = gr.Textbox(label="Link de tu carpeta de Google Drive",
+                              placeholder="https://drive.google.com/drive/folders/…  (compartida: 'Cualquier persona con el enlace'; mejor una carpeta por video)")
         with gr.Row():
-            carpeta_in = gr.Textbox(label="Carpeta de tus clips", placeholder=r"Ej.: G:\Mi unidad\Market3D\casita  (puede ser tu carpeta de Google Drive)", scale=4)
+            carpeta_in = gr.Textbox(label="…o carpeta en esta PC", visible=not EN_LA_WEB, scale=4,
+                                    placeholder=r"Ej.: G:\Mi unidad\Market3D\casita")
             subir = gr.File(label="…o súbelos aquí", file_count="multiple", type="filepath", scale=2)
         btn_analizar = gr.Button("Analizar clips", variant="primary")
         estado_clips = gr.Markdown()
@@ -150,15 +159,18 @@ with gr.Blocks(title=TITULO) as app:
         log_out = gr.Textbox(label="Proceso", lines=6)
 
     with gr.Tab("Ajustes"):
+        if EN_LA_WEB:
+            gr.Markdown("**Clave de Groq:** en la web se guarda como secreto `GROQ_API_KEY` del Space "
+                        "(Settings → Variables and secrets). " + ("✅ Configurada." if config.clave_groq() else "⚠️ Falta configurarla."))
         gr.Markdown("**Clave de Groq (gratis):** entra a console.groq.com → API Keys → Create API Key y pégala aquí. "
-                    "Se guarda solo en tu PC (ajustes.json).")
+                    "Se guarda solo en este equipo (ajustes.json).")
         clave_in = gr.Textbox(label="GROQ_API_KEY", type="password", value=config.clave_groq())
         btn_clave = gr.Button("Guardar y probar")
         clave_out = gr.Markdown()
         gr.Markdown(f"Reglas de edición que lee la IA: `{config.REGLAS}` (puedes editarlas).  \n"
                     f"Marcas: `{config.MARCAS}` · Sonidos: `{config.SONIDOS}` · Videos: `{config.PROYECTOS}`")
 
-    btn_analizar.click(analizar_clips, [carpeta_in, subir], [carpeta_st, clips_st, tabla, estado_clips])
+    btn_analizar.click(analizar_clips, [drive_in, carpeta_in, subir], [carpeta_st, clips_st, tabla, estado_clips])
     btn_desc.click(guardar_descripciones, [carpeta_st, tabla], [clips_st, estado_clips])
     btn_ia.click(proponer_guion, [pedido_in, marca_in, clips_st], [plan_st, plan_json, resumen])
     btn_manual.click(guion_manual, [pedido_in, marca_in, clips_st, palabra_in], [plan_st, plan_json, resumen])
@@ -187,6 +199,10 @@ def abrir_ventana(url):
 
 if __name__ == "__main__":
     config.PROYECTOS.mkdir(exist_ok=True)
+    if EN_LA_WEB:
+        app.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0", server_port=7860,
+                                                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
+        raise SystemExit
     app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860,
                        allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
     if os.environ.get("PAGINA_IA_SIN_VENTANA") != "1":

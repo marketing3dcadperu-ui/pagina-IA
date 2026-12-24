@@ -4,3 +4,4 @@ faster-whisper>=1.0
 numpy
 pillow
 requests
+gdown>=5.2
