@@ -13,7 +13,7 @@ FUENTES = RAIZ / "fuentes"
 MARCAS = RAIZ / "marcas"
 PROYECTOS = Path(os.environ.get("PAGINA_IA_PROYECTOS") or RAIZ / "proyectos")  # en Colab: carpeta de tu Drive
 REGLAS = Path(__file__).resolve().parent / "reglas.md"
-AJUSTES = RAIZ / "ajustes.json"  # no se sube a GitHub (.gitignore)
+AJUSTES = Path(os.environ.get("PAGINA_IA_AJUSTES") or RAIZ / "ajustes.json")  # no se sube a GitHub; en Colab va en tu Drive
 
 FUENTE_BLACK = FUENTES / "Montserrat-900-normal.ttf"
 FUENTE_EXTRA = FUENTES / "Montserrat-800-normal.ttf"

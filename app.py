@@ -113,6 +113,10 @@ def guardar_clave(clave):
         return f"Clave guardada, pero falló la prueba: {e}"
 
 
+def saludo():
+    return [{"role": "assistant", "content": chat.BIENVENIDA if ia.hay_clave() else chat.PEDIR_CLAVE}]
+
+
 def chat_enviar(msg, historial, estado, voz_nombre, marca_nombre):
     msg = msg or {}
     texto, archivos = (msg.get("text") or "").strip(), list(msg.get("files") or [])
@@ -121,10 +125,12 @@ def chat_enviar(msg, historial, estado, voz_nombre, marca_nombre):
         yield historial, gr.MultimodalTextbox(value=None), estado
         return
     estado["marca"] = marca_nombre
-    visible = texto + ("\n📎 " + ", ".join(Path(f).name for f in archivos) if archivos else "")
+    previo = list(historial)
+    visible = chat.CLAVE.sub("gsk_•••• (clave oculta)", texto)
+    visible += ("\n📎 " + ", ".join(Path(f).name for f in archivos) if archivos else "")
     historial.append({"role": "user", "content": visible.strip()})
     yield historial, gr.MultimodalTextbox(value=None, interactive=False), estado
-    for r in chat.responder(texto, archivos, estado, config.VOCES.get(voz_nombre)):
+    for r in chat.responder(texto, archivos, estado, config.VOCES.get(voz_nombre), historial=previo):
         if "video" in r:
             historial.append({"role": "assistant", "content": gr.Video(r["video"], height=560, width=315)})
         else:
@@ -140,67 +146,67 @@ with gr.Blocks(title=TITULO) as app:
     clips_st = gr.State([])
     plan_st = gr.State(None)
 
-    gr.Markdown(f"# {TITULO}\nPide el video como se lo pedirías a un editor. Gratis: Groq (plan gratis) + voz edge-tts + ffmpeg.")
+    gr.Markdown(f"### {TITULO}")
+    chat_st = gr.State(chat.estado_nuevo())
+    conversacion = gr.Chatbot(height="72vh", show_label=False, elem_id="conversacion")
+    entrada = gr.MultimodalTextbox(placeholder="Escríbeme como a un editor… (pega el link de Drive, pide el video o los cambios)",
+                                   file_count="multiple", show_label=False, autofocus=True)
+    with gr.Accordion("⚙️ Opciones", open=False):
+        with gr.Row():
+            chat_voz = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off")
+            chat_marca = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
+    entrada.submit(chat_enviar, [entrada, conversacion, chat_st, chat_voz, chat_marca], [conversacion, entrada, chat_st])
+    app.load(saludo, None, conversacion)
 
-    with gr.Tab("💬 Chat"):
-        chat_st = gr.State(chat.estado_nuevo())
-        conversacion = gr.Chatbot(value=[{"role": "assistant", "content": chat.BIENVENIDA}], height=620, label="Editor")
-        entrada = gr.MultimodalTextbox(placeholder="Escribe aquí… (pega el link de Drive, pide el video o los cambios)",
-                                       file_count="multiple", show_label=False)
-        with gr.Accordion("Opciones", open=False):
+    with gr.Accordion("🛠️ Modo paso a paso (avanzado)", open=False), gr.Tabs():
+        with gr.Tab("1. Clips"):
+            drive_in = gr.Textbox(label="Link de tu carpeta de Google Drive",
+                                  placeholder="https://drive.google.com/drive/folders/…  (compartida: 'Cualquier persona con el enlace'; mejor una carpeta por video)")
             with gr.Row():
-                chat_voz = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off")
-                chat_marca = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
-        entrada.submit(chat_enviar, [entrada, conversacion, chat_st, chat_voz, chat_marca], [conversacion, entrada, chat_st])
+                carpeta_in = gr.Textbox(label="…o carpeta en esta PC", visible=not EN_LA_WEB, scale=4,
+                                        placeholder=r"Ej.: G:\Mi unidad\Market3D\casita")
+                subir = gr.File(label="…o súbelos aquí", file_count="multiple", type="filepath", scale=2)
+            btn_analizar = gr.Button("Analizar clips", variant="primary")
+            estado_clips = gr.Markdown()
+            tabla = gr.Dataframe(headers=["archivo", "duración (s)", "HDR", "qué se ve (puedes corregirlo)"],
+                                 datatype=["str", "str", "str", "str"], interactive=True, wrap=True)
+            btn_desc = gr.Button("Guardar descripciones corregidas")
 
-    with gr.Tab("1. Clips"):
-        drive_in = gr.Textbox(label="Link de tu carpeta de Google Drive",
-                              placeholder="https://drive.google.com/drive/folders/…  (compartida: 'Cualquier persona con el enlace'; mejor una carpeta por video)")
-        with gr.Row():
-            carpeta_in = gr.Textbox(label="…o carpeta en esta PC", visible=not EN_LA_WEB, scale=4,
-                                    placeholder=r"Ej.: G:\Mi unidad\Market3D\casita")
-            subir = gr.File(label="…o súbelos aquí", file_count="multiple", type="filepath", scale=2)
-        btn_analizar = gr.Button("Analizar clips", variant="primary")
-        estado_clips = gr.Markdown()
-        tabla = gr.Dataframe(headers=["archivo", "duración (s)", "HDR", "qué se ve (puedes corregirlo)"],
-                             datatype=["str", "str", "str", "str"], interactive=True, wrap=True)
-        btn_desc = gr.Button("Guardar descripciones corregidas")
+        with gr.Tab("2. Guion"):
+            with gr.Row():
+                marca_in = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
+                palabra_in = gr.Textbox(label="Palabra para comentar (solo modo sin IA)", value="INFO")
+            pedido_in = gr.Textbox(label="¿Qué video quieres?", lines=5,
+                                   placeholder="Ej.: Video de la casita navideña para Market 3D. Se imprimió en la Kobra X, gastó 50 g, "
+                                               "en dos colores. Que muestre cómo se arma. Que comenten CASITA.")
+            with gr.Row():
+                btn_ia = gr.Button("Proponer guion con IA", variant="primary")
+                btn_manual = gr.Button("Sin IA: usar mi texto como voz en off")
+            resumen = gr.Markdown()
+            with gr.Accordion("Editar el plan a mano (JSON)", open=False):
+                plan_json = gr.Code(language="json", label="Plan de edición")
+                btn_json = gr.Button("Aplicar cambios")
 
-    with gr.Tab("2. Guion"):
-        with gr.Row():
-            marca_in = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
-            palabra_in = gr.Textbox(label="Palabra para comentar (solo modo sin IA)", value="INFO")
-        pedido_in = gr.Textbox(label="¿Qué video quieres?", lines=5,
-                               placeholder="Ej.: Video de la casita navideña para Market 3D. Se imprimió en la Kobra X, gastó 50 g, "
-                                           "en dos colores. Que muestre cómo se arma. Que comenten CASITA.")
-        with gr.Row():
-            btn_ia = gr.Button("Proponer guion con IA", variant="primary")
-            btn_manual = gr.Button("Sin IA: usar mi texto como voz en off")
-        resumen = gr.Markdown()
-        with gr.Accordion("Editar el plan a mano (JSON)", open=False):
-            plan_json = gr.Code(language="json", label="Plan de edición")
-            btn_json = gr.Button("Aplicar cambios")
+        with gr.Tab("3. Video"):
+            with gr.Row():
+                voz_in = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off (gratis)")
+                rapido_in = gr.Checkbox(label="Vista rápida (renderiza más rápido, menos calidad)", value=False)
+            voz_grabada_in = gr.Audio(label="…o usa tu propia voz grabada (lee el guion de la pestaña 2)", type="filepath")
+            btn_video = gr.Button("Generar video", variant="primary")
+            video_out = gr.Video(label="Resultado", height=640)
+            log_out = gr.Textbox(label="Proceso", lines=6)
 
-    with gr.Tab("3. Video"):
-        with gr.Row():
-            voz_in = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off (gratis)")
-            rapido_in = gr.Checkbox(label="Vista rápida (renderiza más rápido, menos calidad)", value=False)
-        voz_grabada_in = gr.Audio(label="…o usa tu propia voz grabada (lee el guion de la pestaña 2)", type="filepath")
-        btn_video = gr.Button("Generar video", variant="primary")
-        video_out = gr.Video(label="Resultado", height=640)
-        log_out = gr.Textbox(label="Proceso", lines=6)
-
-    with gr.Tab("Ajustes"):
-        if EN_LA_WEB:
-            gr.Markdown("**Clave de Groq:** en la web se guarda como secreto `GROQ_API_KEY` del Space "
-                        "(Settings → Variables and secrets). " + ("✅ Configurada." if config.clave_groq() else "⚠️ Falta configurarla."))
-        gr.Markdown("**Clave de Groq (gratis):** entra a console.groq.com → API Keys → Create API Key y pégala aquí. "
-                    "Se guarda solo en este equipo (ajustes.json).")
-        clave_in = gr.Textbox(label="GROQ_API_KEY", type="password", value=config.clave_groq())
-        btn_clave = gr.Button("Guardar y probar")
-        clave_out = gr.Markdown()
-        gr.Markdown(f"Reglas de edición que lee la IA: `{config.REGLAS}` (puedes editarlas).  \n"
-                    f"Marcas: `{config.MARCAS}` · Sonidos: `{config.SONIDOS}` · Videos: `{config.PROYECTOS}`")
+        with gr.Tab("Ajustes"):
+            if EN_LA_WEB:
+                gr.Markdown("**Clave de Groq:** en la web se guarda como secreto `GROQ_API_KEY` del Space "
+                            "(Settings → Variables and secrets). " + ("✅ Configurada." if config.clave_groq() else "⚠️ Falta configurarla."))
+            gr.Markdown("**Clave de Groq (gratis):** entra a console.groq.com → API Keys → Create API Key y pégala aquí. "
+                        "Se guarda solo en este equipo (ajustes.json).")
+            clave_in = gr.Textbox(label="GROQ_API_KEY", type="password", value=config.clave_groq())
+            btn_clave = gr.Button("Guardar y probar")
+            clave_out = gr.Markdown()
+            gr.Markdown(f"Reglas de edición que lee la IA: `{config.REGLAS}` (puedes editarlas).  \n"
+                        f"Marcas: `{config.MARCAS}` · Sonidos: `{config.SONIDOS}` · Videos: `{config.PROYECTOS}`")
 
     btn_analizar.click(analizar_clips, [drive_in, carpeta_in, subir], [carpeta_st, clips_st, tabla, estado_clips])
     btn_desc.click(guardar_descripciones, [carpeta_st, tabla], [clips_st, estado_clips])

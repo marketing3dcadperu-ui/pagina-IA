@@ -9,8 +9,13 @@ import requests
 from .config import clave_groq
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
-MODELOS_TEXTO = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
-MODELO_VISION = "meta-llama/llama-4-scout-17b-16e-instruct"
+URL_MODELOS = "https://api.groq.com/openai/v1/models"
+# Preferencias; se usan solo los que tu cuenta tenga (Groq cambia sus modelos seguido)
+PREF_TEXTO = ["openai/gpt-oss-120b", "moonshotai/kimi-k2-instruct", "llama-3.3-70b-versatile", "qwen/qwen3-32b",
+              "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+PREF_VISION = ["meta-llama/llama-4-scout-17b-16e-instruct", "meta-llama/llama-4-maverick-17b-128e-instruct"]
+NO_CHAT = ("whisper", "guard", "tts", "playai", "orpheus", "distil", "compound", "prompt")
+_MODELOS = None
 
 
 class ErrorIA(RuntimeError):
@@ -41,6 +46,37 @@ def _pedir(cuerpo, intentos=4):
     raise ErrorIA("Groq no respondió (límite del plan gratis). Espera un minuto y vuelve a intentar.")
 
 
+def modelos_disponibles():
+    """Pide a Groq la lista de modelos de tu cuenta (una vez por sesión)."""
+    global _MODELOS
+    if _MODELOS is None:
+        r = requests.get(URL_MODELOS, headers={"Authorization": f"Bearer {clave_groq()}"}, timeout=30)
+        if r.status_code >= 400:
+            raise ErrorIA(f"Groq respondió {r.status_code}: {r.text[:200]}")
+        _MODELOS = [m["id"] for m in r.json().get("data", []) if m.get("active", True)]
+    return _MODELOS
+
+
+def modelos_texto():
+    hay = modelos_disponibles()
+    elegidos = [m for m in PREF_TEXTO if m in hay]
+    extra = [m for m in hay if m not in elegidos and not any(x in m.lower() for x in NO_CHAT) and "vision" not in m.lower()]
+    return (elegidos + extra)[:4] or hay[:1]
+
+
+def modelo_vision():
+    hay = modelos_disponibles()
+    for m in PREF_VISION:
+        if m in hay:
+            return m
+    return next((m for m in hay if any(x in m.lower() for x in ("llama-4", "vision", "-vl", "scout", "maverick"))), None)
+
+
+def olvidar_modelos():
+    global _MODELOS
+    _MODELOS = None
+
+
 def extraer_json(texto):
     texto = texto.strip()
     texto = re.sub(r"^```(?:json)?|```$", "", texto, flags=re.M).strip()
@@ -53,15 +89,16 @@ def extraer_json(texto):
         raise ErrorIA("La IA no devolvió un JSON válido. Vuelve a intentar.")
 
 
-def chat_json(sistema, usuario, temperatura=0.4):
+def chat_json(sistema, usuario, temperatura=0.4, historial=None):
     ultimo = None
-    for modelo in MODELOS_TEXTO:
+    mensajes = [{"role": "system", "content": sistema}] + list(historial or []) + [{"role": "user", "content": usuario}]
+    for modelo in modelos_texto():
         try:
             txt = _pedir({
                 "model": modelo,
                 "temperature": temperatura,
                 "response_format": {"type": "json_object"},
-                "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}],
+                "messages": mensajes,
             })
             return extraer_json(txt)
         except ErrorIA as e:
@@ -75,8 +112,11 @@ def describir_imagenes(rutas_jpg, instruccion):
     for ruta in rutas_jpg[:5]:
         b64 = base64.b64encode(open(ruta, "rb").read()).decode()
         contenido.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+    modelo = modelo_vision()
+    if not modelo:
+        raise ErrorIA("Tu cuenta de Groq no tiene un modelo que vea imágenes. Describe tú los clips.")
     txt = _pedir({
-        "model": MODELO_VISION,
+        "model": modelo,
         "temperature": 0.2,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "user", "content": contenido}],
@@ -85,6 +125,8 @@ def describir_imagenes(rutas_jpg, instruccion):
 
 
 def probar_clave():
-    txt = _pedir({"model": MODELOS_TEXTO[-1], "max_tokens": 5,
+    olvidar_modelos()
+    modelo = modelos_texto()[0]
+    txt = _pedir({"model": modelo, "max_tokens": 200,
                   "messages": [{"role": "user", "content": "Responde solo: ok"}]})
-    return txt.strip()
+    return f"{txt.strip()[:20]} (modelo {modelo}; visión: {modelo_vision() or 'no disponible'})"
