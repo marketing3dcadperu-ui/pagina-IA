@@ -236,7 +236,10 @@ if __name__ == "__main__":
                                                        allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"), css=CSS)
         raise SystemExit
     compartir = os.environ.get("PAGINA_IA_COMPARTIR") == "1"  # Google Colab: link público temporal
+    clave = os.environ.get("PAGINA_IA_CLAVE", "")
+    acceso = ("market3d", clave) if compartir and clave else None  # con link público, siempre con contraseña
     app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860, share=compartir,
+                       auth=acceso, auth_message="Página IA · usuario: market3d",
                        allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"), css=CSS)
     if os.environ.get("PAGINA_IA_SIN_VENTANA") != "1":
         abrir_ventana("http://127.0.0.1:7860")
