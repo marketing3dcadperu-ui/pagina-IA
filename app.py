@@ -1,0 +1,171 @@
+"""Página IA — editor de videos gratis. Ejecuta: python app.py  (o doble clic en iniciar.bat)"""
+import json
+import os
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
+
+import gradio as gr
+
+from motor import clips as C
+from motor import config, guion, ia, render
+
+TITULO = "Página IA · editor de videos"
+
+
+# ---------- acciones ----------
+
+def analizar_clips(carpeta, subidos, progress=gr.Progress()):
+    if subidos:
+        destino = config.PROYECTOS / "clips-subidos" / f"{datetime.now():%Y%m%d-%H%M}"
+        destino.mkdir(parents=True, exist_ok=True)
+        for f in subidos:
+            shutil.copy(f, destino / Path(f).name)
+        carpeta = str(destino)
+    if not carpeta:
+        raise gr.Error("Escribe la carpeta de tus clips o súbelos.")
+    carpeta = carpeta.strip().strip('"')
+    aviso = "" if ia.hay_clave() else " (sin clave de Groq: escribe tú la descripción de cada clip)"
+    lista = C.analizar(carpeta, usar_ia=True, progreso=lambda p, m: progress(p, desc=m))
+    filas = [[Path(c["archivo"]).name, c["duracion"] if c["tipo"] == "video" else "foto",
+              "sí" if c.get("hdr") else "", c.get("descripcion", "")] for c in lista]
+    errores = [c["error_ia"] for c in lista if c.get("error_ia")]
+    msg = f"{len(lista)} clips en {carpeta}{aviso}." + (f" Error IA: {errores[0]}" if errores else "")
+    return carpeta, lista, filas, msg
+
+
+def guardar_descripciones(carpeta, filas):
+    if not carpeta:
+        raise gr.Error("Primero analiza una carpeta.")
+    filas = filas.values.tolist() if hasattr(filas, "values") else filas
+    lista = C.actualizar_descripciones(carpeta, filas)
+    return lista, "Descripciones guardadas."
+
+
+def proponer_guion(pedido, marca_nombre, lista):
+    if not lista:
+        raise gr.Error("Primero analiza tus clips (pestaña 1).")
+    if not pedido.strip():
+        raise gr.Error("Escribe qué video quieres.")
+    marca = config.cargar_marca(marca_nombre)
+    try:
+        plan = guion.proponer(pedido, lista, marca)
+    except ia.ErrorIA as e:
+        raise gr.Error(str(e))
+    return plan, json.dumps(plan, ensure_ascii=False, indent=2), guion.resumen_texto(plan)
+
+
+def guion_manual(pedido, marca_nombre, lista, palabra):
+    if not pedido.strip():
+        raise gr.Error("Escribe el texto de la voz en off en el cuadro del pedido.")
+    marca = config.cargar_marca(marca_nombre)
+    plan = guion.plan_manual(pedido, lista or [], marca, (palabra or "INFO").upper())
+    return plan, json.dumps(plan, ensure_ascii=False, indent=2), guion.resumen_texto(plan)
+
+
+def aplicar_json(texto, marca_nombre, lista):
+    try:
+        plan = guion.validar(json.loads(texto), lista or [], config.cargar_marca(marca_nombre))
+    except json.JSONDecodeError as e:
+        raise gr.Error(f"El JSON tiene un error en la línea {e.lineno}: {e.msg}")
+    return plan, json.dumps(plan, ensure_ascii=False, indent=2), guion.resumen_texto(plan)
+
+
+def generar_video(plan, lista, marca_nombre, voz_nombre, voz_grabada, rapido, progress=gr.Progress()):
+    if not plan:
+        raise gr.Error("Primero crea el guion (pestaña 2).")
+    marca = config.cargar_marca(marca_nombre)
+    log = []
+
+    def avisar(m):
+        log.append(m)
+        progress(min(len(log) / 6, 0.95), desc=m)
+
+    carpeta = render.carpeta_proyecto(plan.get("titulo", "video"))
+    try:
+        salida = render.renderizar(plan, lista, marca, carpeta, voz_archivo=voz_grabada or None,
+                                   voz_nombre=config.VOCES.get(voz_nombre), rapido=rapido, avisar=avisar)
+    except Exception as e:  # mostrar el error en la app
+        raise gr.Error(f"No se pudo generar: {e}")
+    faltan = len(plan.get("tomas_faltantes") or [])
+    if faltan:
+        log.append(f"⚠️ Este video tiene {faltan} toma(s) faltante(s), marcadas con 'FALTA TOMA'. Grábalas y vuelve a generar.")
+    return str(salida), "\n".join(log)
+
+
+def guardar_clave(clave):
+    aj = config.cargar_ajustes()
+    aj["groq_api_key"] = clave.strip()
+    config.guardar_ajustes(aj)
+    try:
+        r = ia.probar_clave()
+        return f"Clave guardada. Groq responde: {r}"
+    except ia.ErrorIA as e:
+        return f"Clave guardada, pero falló la prueba: {e}"
+
+
+# ---------- interfaz ----------
+
+with gr.Blocks(title=TITULO) as app:
+    carpeta_st = gr.State("")
+    clips_st = gr.State([])
+    plan_st = gr.State(None)
+
+    gr.Markdown(f"# {TITULO}\nPide el video como se lo pedirías a un editor. Gratis: Groq (plan gratis) + voz edge-tts + ffmpeg en tu PC.")
+
+    with gr.Tab("1. Clips"):
+        with gr.Row():
+            carpeta_in = gr.Textbox(label="Carpeta de tus clips", placeholder=r"Ej.: G:\Mi unidad\Market3D\casita  (puede ser tu carpeta de Google Drive)", scale=4)
+            subir = gr.File(label="…o súbelos aquí", file_count="multiple", type="filepath", scale=2)
+        btn_analizar = gr.Button("Analizar clips", variant="primary")
+        estado_clips = gr.Markdown()
+        tabla = gr.Dataframe(headers=["archivo", "duración (s)", "HDR", "qué se ve (puedes corregirlo)"],
+                             datatype=["str", "str", "str", "str"], interactive=True, wrap=True)
+        btn_desc = gr.Button("Guardar descripciones corregidas")
+
+    with gr.Tab("2. Guion"):
+        with gr.Row():
+            marca_in = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
+            palabra_in = gr.Textbox(label="Palabra para comentar (solo modo sin IA)", value="INFO")
+        pedido_in = gr.Textbox(label="¿Qué video quieres?", lines=5,
+                               placeholder="Ej.: Video de la casita navideña para Market 3D. Se imprimió en la Kobra X, gastó 50 g, "
+                                           "en dos colores. Que muestre cómo se arma. Que comenten CASITA.")
+        with gr.Row():
+            btn_ia = gr.Button("Proponer guion con IA", variant="primary")
+            btn_manual = gr.Button("Sin IA: usar mi texto como voz en off")
+        resumen = gr.Markdown()
+        with gr.Accordion("Editar el plan a mano (JSON)", open=False):
+            plan_json = gr.Code(language="json", label="Plan de edición")
+            btn_json = gr.Button("Aplicar cambios")
+
+    with gr.Tab("3. Video"):
+        with gr.Row():
+            voz_in = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off (gratis)")
+            rapido_in = gr.Checkbox(label="Vista rápida (renderiza más rápido, menos calidad)", value=False)
+        voz_grabada_in = gr.Audio(label="…o usa tu propia voz grabada (lee el guion de la pestaña 2)", type="filepath")
+        btn_video = gr.Button("Generar video", variant="primary")
+        video_out = gr.Video(label="Resultado", height=640)
+        log_out = gr.Textbox(label="Proceso", lines=6)
+
+    with gr.Tab("Ajustes"):
+        gr.Markdown("**Clave de Groq (gratis):** entra a console.groq.com → API Keys → Create API Key y pégala aquí. "
+                    "Se guarda solo en tu PC (ajustes.json).")
+        clave_in = gr.Textbox(label="GROQ_API_KEY", type="password", value=config.clave_groq())
+        btn_clave = gr.Button("Guardar y probar")
+        clave_out = gr.Markdown()
+        gr.Markdown(f"Reglas de edición que lee la IA: `{config.REGLAS}` (puedes editarlas).  \n"
+                    f"Marcas: `{config.MARCAS}` · Sonidos: `{config.SONIDOS}` · Videos: `{config.PROYECTOS}`")
+
+    btn_analizar.click(analizar_clips, [carpeta_in, subir], [carpeta_st, clips_st, tabla, estado_clips])
+    btn_desc.click(guardar_descripciones, [carpeta_st, tabla], [clips_st, estado_clips])
+    btn_ia.click(proponer_guion, [pedido_in, marca_in, clips_st], [plan_st, plan_json, resumen])
+    btn_manual.click(guion_manual, [pedido_in, marca_in, clips_st, palabra_in], [plan_st, plan_json, resumen])
+    btn_json.click(aplicar_json, [plan_json, marca_in, clips_st], [plan_st, plan_json, resumen])
+    btn_video.click(generar_video, [plan_st, clips_st, marca_in, voz_in, voz_grabada_in, rapido_in], [video_out, log_out])
+    btn_clave.click(guardar_clave, clave_in, clave_out)
+
+if __name__ == "__main__":
+    config.PROYECTOS.mkdir(exist_ok=True)
+    app.queue().launch(inbrowser=True, server_name="127.0.0.1", allowed_paths=[str(config.PROYECTOS)])

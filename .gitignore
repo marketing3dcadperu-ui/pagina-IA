@@ -1,0 +1,6 @@
+ajustes.json
+proyectos/
+.pagina-ia/
+__pycache__/
+*.pyc
+.venv/

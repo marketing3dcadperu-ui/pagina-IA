@@ -1,0 +1,15 @@
+{
+  "nombre": "Market 3D",
+  "respaldo": "by 3D CAD Perú",
+  "color_principal": "#E3141F",
+  "color_texto": "#121212",
+  "color_fondo_cierre": "#F5F5F5",
+  "direccion": "Jr. Ricardo Palma 660 · Bellavista",
+  "whatsapp": "WhatsApp 921 548 468",
+  "redes": "@market3d.peru",
+  "frase_cta": "Comenta {PALABRA} y nos contactaremos por interno.",
+  "voz": "es-PE-AlexNeural",
+  "velocidad_voz": "+15%",
+  "musica": "navidad_pop_instrumental.mp3",
+  "descripcion_negocio": "Tienda en Jr. Ricardo Palma 660, Bellavista (Callao). Impresiones y fotos (Polaroid S/ 1, fotos 10x15 S/ 1.50, fotocarnet/DNI S/ 5, foto A4 y stickers S/ 3), útiles escolares, regalos y perfumería, bebidas, snacks, helados, impresión 3D (adornos, figuras, regalos personalizados) y filamentos. Parte de 3D CAD Perú."
+}
