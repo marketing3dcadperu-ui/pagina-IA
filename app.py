@@ -10,9 +10,10 @@ os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
 import gradio as gr
 
 from motor import clips as C
-from motor import config, drive, guion, ia, render
+from motor import chat, config, drive, guion, ia, render
 
 TITULO = "Página IA · editor de videos"
+CSS = ".message video, .bot video { object-fit: contain !important; max-height: 560px; background: #000; }"
 EN_LA_WEB = bool(os.environ.get("SPACE_ID"))  # corriendo en Hugging Face Spaces
 
 
@@ -112,6 +113,26 @@ def guardar_clave(clave):
         return f"Clave guardada, pero falló la prueba: {e}"
 
 
+def chat_enviar(msg, historial, estado, voz_nombre, marca_nombre):
+    msg = msg or {}
+    texto, archivos = (msg.get("text") or "").strip(), list(msg.get("files") or [])
+    historial = list(historial or [])
+    if not texto and not archivos:
+        yield historial, gr.MultimodalTextbox(value=None), estado
+        return
+    estado["marca"] = marca_nombre
+    visible = texto + ("\n📎 " + ", ".join(Path(f).name for f in archivos) if archivos else "")
+    historial.append({"role": "user", "content": visible.strip()})
+    yield historial, gr.MultimodalTextbox(value=None, interactive=False), estado
+    for r in chat.responder(texto, archivos, estado, config.VOCES.get(voz_nombre)):
+        if "video" in r:
+            historial.append({"role": "assistant", "content": gr.Video(r["video"], height=560, width=315)})
+        else:
+            historial.append({"role": "assistant", "content": r["texto"]})
+        yield historial, gr.MultimodalTextbox(value=None, interactive=False), estado
+    yield historial, gr.MultimodalTextbox(value=None, interactive=True), estado
+
+
 # ---------- interfaz ----------
 
 with gr.Blocks(title=TITULO) as app:
@@ -120,6 +141,17 @@ with gr.Blocks(title=TITULO) as app:
     plan_st = gr.State(None)
 
     gr.Markdown(f"# {TITULO}\nPide el video como se lo pedirías a un editor. Gratis: Groq (plan gratis) + voz edge-tts + ffmpeg.")
+
+    with gr.Tab("💬 Chat"):
+        chat_st = gr.State(chat.estado_nuevo())
+        conversacion = gr.Chatbot(value=[{"role": "assistant", "content": chat.BIENVENIDA}], height=620, label="Editor")
+        entrada = gr.MultimodalTextbox(placeholder="Escribe aquí… (pega el link de Drive, pide el video o los cambios)",
+                                       file_count="multiple", show_label=False)
+        with gr.Accordion("Opciones", open=False):
+            with gr.Row():
+                chat_voz = gr.Dropdown(list(config.VOCES), value=list(config.VOCES)[0], label="Voz en off")
+                chat_marca = gr.Dropdown(config.marcas_disponibles(), value="market3d", label="Marca")
+        entrada.submit(chat_enviar, [entrada, conversacion, chat_st, chat_voz, chat_marca], [conversacion, entrada, chat_st])
 
     with gr.Tab("1. Clips"):
         drive_in = gr.Textbox(label="Link de tu carpeta de Google Drive",
@@ -201,11 +233,11 @@ if __name__ == "__main__":
     config.PROYECTOS.mkdir(exist_ok=True)
     if EN_LA_WEB:
         app.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0", server_port=7860,
-                                                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
+                                                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"), css=CSS)
         raise SystemExit
     compartir = os.environ.get("PAGINA_IA_COMPARTIR") == "1"  # Google Colab: link público temporal
     app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860, share=compartir,
-                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
+                       allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"), css=CSS)
     if os.environ.get("PAGINA_IA_SIN_VENTANA") != "1":
         abrir_ventana("http://127.0.0.1:7860")
     app.block_thread()

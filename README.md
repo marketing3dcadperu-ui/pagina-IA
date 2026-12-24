@@ -4,6 +4,16 @@ App que corre en tu PC. Le pides el video como a un editor, eliges tus clips y t
 
 **Costo:** S/ 0. Usa el plan gratis de Groq para el guion, edge-tts para la voz y ffmpeg en tu PC para editar.
 
+## Cómo se usa: chat
+
+La primera pestaña, **💬 Chat**, funciona como hablar con un editor:
+
+1. **Le pasas los clips.** Pegas el link de tu carpeta de Google Drive o subes los clips con 📎.
+2. **Le pides el video** con los datos reales.
+3. **Te responde** con el guion, la toma de cada frase y las tomas que faltan.
+4. **Pides cambios con tus palabras**, por ejemplo "cambia la toma 3 por la del techo" o "pon la etiqueta KOBRA X".
+5. **Escribe "sí, genéralo"** y el video aparece dentro del chat, listo para descargar.
+
 ## Qué hace
 
 1. **Revisa tus clips.** La IA mira 4 fotogramas de cada clip y escribe qué se ve. Tú puedes corregir esa descripción.
