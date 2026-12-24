@@ -24,16 +24,15 @@ App que corre en tu PC. Le pides el video como a un editor, eliges tus clips y t
    - cierre animado de la marca.
 5. **Convierte los videos HDR del iPhone** para que no salgan amarillos.
 
-## Usar en el navegador (sin instalar)
+## Usar en el navegador (sin instalar, gratis)
 
-La versión web está en Hugging Face Spaces. Es privada: entras con tu cuenta de Hugging Face.
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/marketing3dcadperu-ui/pagina-IA/blob/main/PaginaIA_Colab.ipynb)
 
-En la pestaña **Clips** pegas el link de tu carpeta de Google Drive. La carpeta tiene que estar compartida como "Cualquier persona con el enlace" y tener como máximo 50 archivos; mejor, una carpeta por video.
+1. Pulsa el botón y luego **Entorno de ejecución → Ejecutar todo**.
+2. Acepta el permiso de Google Drive.
+3. Abre el link `https://….gradio.live` que aparece abajo.
 
-Archivos que usa la web:
-- `hf_README.md`, que se sube como README del Space;
-- `packages.txt`, que instala ffmpeg;
-- el secreto `GROQ_API_KEY`, que se pone en Settings del Space.
+En la pestaña Clips usa la carpeta de tu Drive, por ejemplo `/content/drive/MyDrive/Market3D/casita`. Los videos se guardan en `Mi unidad/PaginaIA-videos`.
 
 ## Instalar (Windows, una sola vez)
 

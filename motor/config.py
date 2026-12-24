@@ -11,7 +11,7 @@ MUSICA = BIBLIOTECA / "musica"
 TRANSICIONES = BIBLIOTECA / "transiciones"
 FUENTES = RAIZ / "fuentes"
 MARCAS = RAIZ / "marcas"
-PROYECTOS = RAIZ / "proyectos"
+PROYECTOS = Path(os.environ.get("PAGINA_IA_PROYECTOS") or RAIZ / "proyectos")  # en Colab: carpeta de tu Drive
 REGLAS = Path(__file__).resolve().parent / "reglas.md"
 AJUSTES = RAIZ / "ajustes.json"  # no se sube a GitHub (.gitignore)
 

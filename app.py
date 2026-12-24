@@ -203,7 +203,8 @@ if __name__ == "__main__":
         app.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0", server_port=7860,
                                                        allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
         raise SystemExit
-    app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860,
+    compartir = os.environ.get("PAGINA_IA_COMPARTIR") == "1"  # Google Colab: link público temporal
+    app.queue().launch(inbrowser=False, prevent_thread_lock=True, server_name="127.0.0.1", server_port=7860, share=compartir,
                        allowed_paths=[str(config.PROYECTOS)], favicon_path=str(config.RAIZ / "icono.png"))
     if os.environ.get("PAGINA_IA_SIN_VENTANA") != "1":
         abrir_ventana("http://127.0.0.1:7860")
